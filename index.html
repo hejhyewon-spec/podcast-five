@@ -56,7 +56,7 @@ h2{font-size:1.2941rem;font-weight:700;letter-spacing:-.01em}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .between{justify-content:space-between}
 button,input,textarea{font:inherit;color:inherit;margin:0}
-input,textarea{font-size:1rem;width:100%;min-height:48px;background:var(--fill);border:0;border-radius:16px;padding:8px 16px}
+input,textarea{font-size:max(16px,1rem);width:100%;min-height:48px;background:var(--fill);border:0;border-radius:16px;padding:8px 16px}
 textarea{min-height:152px;padding:16px;resize:vertical}
 .check{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:48px;background:var(--card);border-radius:16px;padding:8px 16px}
 .check input{order:1;appearance:none;-webkit-appearance:none;position:relative;flex:none;width:51px;height:31px;min-height:0;padding:0;border-radius:99px;background:#d9d9de;cursor:pointer}
@@ -311,13 +311,14 @@ async function importPlaylist(showId,link,reverse){
   }while(token);
 
   let show=shows.find(s=>s.id===showId);
+  /* adding from the home screen always makes a new podcast, so one playlist can be split into several */
   if(!showId){
-    show=shows.find(s=>s.playlistId===listId);
-    if(!show){
-      const info=await youtube('playlists',{part:'snippet',id:listId});
-      show={id:newId(),name:info.items&&info.items.length?info.items[0].snippet.title:'새 재생목록',createdAt:Date.now(),reverse:!!reverse};
-      shows.push(show);
-    }
+    const info=await youtube('playlists',{part:'snippet',id:listId});
+    const base=info.items&&info.items.length?info.items[0].snippet.title:'새 재생목록';
+    let name=base;
+    for(let k=2;shows.some(s=>s.name===name);k++)name=base+' '+k;
+    show={id:newId(),name,createdAt:Date.now(),reverse:!!reverse};
+    shows.push(show);
   }
   if(!show)throw new Error('팟캐스트를 찾을 수 없어요.');
   if(reverse!=null)show.reverse=reverse;
@@ -506,6 +507,19 @@ function addEpisodes(show){
 
 /* iOS ignores the viewport setting for pinch, so stop its gesture events too */
 for(const type of ['gesturestart','gesturechange'])document.addEventListener(type,e=>e.preventDefault(),{passive:false});
+/* iOS can still zoom on a double tap, so take over a quick second tap: stop the zoom and click by hand */
+let lastTap=0, start=null;
+document.addEventListener('touchstart',e=>{const t=e.touches[0];start=e.touches.length===1?{x:t.clientX,y:t.clientY}:null;},{passive:true});
+document.addEventListener('touchend',e=>{
+  const t=e.changedTouches[0];
+  if(!start||Math.hypot(t.clientX-start.x,t.clientY-start.y)>10){lastTap=0;return;} /* a scroll, not a tap */
+  const quick=e.timeStamp-lastTap<400;
+  lastTap=e.timeStamp;
+  if(!quick||e.target.closest('input,textarea'))return;
+  e.preventDefault();
+  const hit=e.target.closest('button,label');
+  if(hit)hit.click();
+},{passive:false});
 /* another open tab changed the records */
 window.addEventListener('storage',e=>{if(e.key===DATA){closeSheet();load();}});
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
