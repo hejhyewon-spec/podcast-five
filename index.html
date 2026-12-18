@@ -72,8 +72,9 @@ button.link{background:none;padding:8px 0;align-self:flex-start;color:var(--acce
 button:disabled{opacity:.5}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .card{background:var(--card);border-radius:24px;padding:16px;display:flex;flex-direction:column;gap:8px;box-shadow:var(--shadow)}
-.show{flex-direction:row;align-items:center;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-.show.dragging{position:relative;z-index:2;box-shadow:0 8px 48px rgba(0,0,0,.22)}
+.show{flex-direction:row;align-items:center;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:scale .25s cubic-bezier(.32,.72,0,1),box-shadow .25s}
+.show.dragging{position:relative;z-index:2;scale:1.04;box-shadow:0 16px 48px rgba(0,0,0,.18)}
+@media (prefers-reduced-motion:reduce){.show{transition:none}}
 .show .open{flex:1;min-width:0;display:flex;align-items:center;gap:16px;padding:0;background:none}
 .show .more{flex:none;padding:0;text-align:center;background:none;color:var(--sub);font-size:1.1765rem}
 .tile{width:4.25rem;height:4.25rem;flex:none;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:0.7059rem;background:var(--fill);color:var(--ink)}
@@ -510,6 +511,11 @@ function addEpisodes(show){
 for(const type of ['gesturestart','gesturechange'])document.addEventListener(type,e=>e.preventDefault(),{passive:false});
 /* press and hold a podcast card, then drag it to a new place */
 let drag=null;
+/* slide an element from dy pixels away back to its place (iOS-like ease) */
+function glide(node,dy){
+  if(!dy||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  node.animate([{transform:`translateY(${dy}px)`},{transform:'translateY(0)'}],{duration:320,easing:'cubic-bezier(.32,.72,0,1)'});
+}
 function dragEnd(e){
   if(!drag)return;
   clearTimeout(drag.timer);
@@ -517,8 +523,9 @@ function dragEnd(e){
   if(!d.on)return;
   if(e&&e.cancelable)e.preventDefault(); /* letting go must not open the podcast */
   d.card.classList.remove('dragging');d.card.style.transform='';
+  glide(d.card,d.dy); /* settle into the new place */
   [...d.card.parentNode.children].forEach((c,i)=>{const show=shows.find(x=>x.id===c.dataset.id);if(show)show.order=i;});
-  persist();render();
+  persist();
 }
 $('app').addEventListener('touchstart',e=>{
   dragEnd();
@@ -533,12 +540,15 @@ $('app').addEventListener('touchmove',e=>{
   const t=e.touches[0];
   if(!drag.on){if(Math.hypot(t.clientX-drag.x,t.clientY-drag.y)>10){clearTimeout(drag.timer);drag=null;}return;} /* scrolling */
   e.preventDefault();
-  const card=drag.card, mid=n=>{const r=n.getBoundingClientRect();return r.top+r.height/2;};
-  card.style.transform='';
+  /* offsetTop is the resting position, so cards still gliding don't confuse the order */
+  const card=drag.card, mid=n=>n.offsetTop+n.offsetHeight/2-scrollY;
+  /* move the neighbor, not the held card, and let it glide out of the way */
+  const swap=(other,place)=>{const from=other.offsetTop;place();glide(other,from-other.offsetTop);};
   const next=card.nextElementSibling, prev=card.previousElementSibling;
-  if(next&&t.clientY>mid(next))next.after(card);
-  else if(prev&&t.clientY<mid(prev))prev.before(card);
-  card.style.transform=`translateY(${t.clientY-drag.grab-card.getBoundingClientRect().top}px)`;
+  if(next&&t.clientY>mid(next))swap(next,()=>card.before(next));
+  else if(prev&&t.clientY<mid(prev))swap(prev,()=>card.after(prev));
+  drag.dy=t.clientY-drag.grab-(card.offsetTop-scrollY);
+  card.style.transform=`translateY(${drag.dy}px)`;
 },{passive:false});
 $('app').addEventListener('touchend',dragEnd,{passive:false});
 $('app').addEventListener('touchcancel',dragEnd);
