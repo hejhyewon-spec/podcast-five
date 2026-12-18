@@ -91,11 +91,8 @@ button:disabled{opacity:.5}
 .stat b{display:block;font-size:1.6471rem;line-height:1.2;color:var(--ink);font-variant-numeric:tabular-nums}
 .top{display:flex;align-items:flex-start;gap:8px}
 .tools{display:flex;flex:none;gap:8px}
-.badge{align-self:flex-start;font-size:0.7647rem;line-height:1.85;font-weight:700;border-radius:99px;padding:0 8px;white-space:nowrap}
-.badge.new{background:var(--fill);color:var(--sub)}
-.badge.mid{background:var(--accent-soft);color:var(--accent)}
-.badge.done{background:var(--accent);color:var(--on-accent)}
 .del{flex:none;background:none;padding:0;color:var(--sub);font-size:0.8824rem;font-weight:500;display:flex;align-items:flex-start;justify-content:flex-end}
+.ep{gap:16px} .ep .tools{margin:-13px 0} .ep .del{align-items:center}
 .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(3.2rem,1fr));gap:8px}
 .step{min-width:0;background:var(--fill);padding:8px 0;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:0.7647rem;font-weight:500;line-height:1.3;white-space:nowrap}
 .step b{font-size:1rem}
@@ -262,11 +259,9 @@ function showView(show){
   ];
 }
 function episodeCard(ep){
-  const s=state(ep), c=count(ep);
   return el('div',{class:'card ep'},
     el('div',{class:'top'},
-      el('div',{class:'info'},el('div',{class:'name'},ep.title),
-        el('span',{class:'badge '+s},s==='new'?'New':s==='done'?'✓ Done':c+'/5')),
+      el('div',{class:'info'},el('div',{class:'name'},ep.title)),
       el('div',{class:'tools'},el('button',{class:'del','aria-label':'Edit title of '+ep.title,onclick:()=>renameEpisode(ep)},'Edit'),
       el('button',{class:'del','aria-label':'Delete '+ep.title,onclick:()=>removeEpisode(ep)},'Delete'))),
     el('div',{class:'steps'},STEPS.map(([k,label,full],i)=>{
