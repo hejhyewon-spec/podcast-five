@@ -72,7 +72,8 @@ button.link{background:none;padding:8px 0;align-self:flex-start;color:var(--acce
 button:disabled{opacity:.5}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .card{background:var(--card);border-radius:24px;padding:16px;display:flex;flex-direction:column;gap:8px;box-shadow:var(--shadow)}
-.show{flex-direction:row;align-items:center}
+.show{flex-direction:row;align-items:center;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.show.dragging{position:relative;z-index:2;box-shadow:0 8px 48px rgba(0,0,0,.22)}
 .show .open{flex:1;min-width:0;display:flex;align-items:center;gap:16px;padding:0;background:none}
 .show .more{flex:none;padding:0;text-align:center;background:none;color:var(--sub);font-size:1.1765rem}
 .tile{width:4.25rem;height:4.25rem;flex:none;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:0.7059rem;background:var(--fill);color:var(--ink)}
@@ -198,9 +199,9 @@ function homeView(){
   const known=eps.filter(e=>shows.some(s=>s.id===e.showId)), t=tally(known);
   return [
     el('div',{class:'group head'},el('h1',{},'내 팟캐스트'),known.length?el('p',{class:'sub'},summary(t,known.length)):null),
-    el('div',{class:'group'},shows.length?[...shows].sort((a,b)=>a.createdAt-b.createdAt).map(s=>{
+    el('div',{class:'group'},shows.length?[...shows].sort((a,b)=>(a.order??a.createdAt)-(b.order??b.createdAt)).map(s=>{
       const list=epsOf(s.id), tt=tally(list);
-      return el('div',{class:'card show'},
+      return el('div',{class:'card show','data-id':s.id},
         el('button',{class:'open',onclick:()=>open_(s.id)},
           el('span',{class:'tile'},el('b',{},String(tt.new)),el('span',{},'안 들음')),
           el('span',{class:'info'},el('span',{class:'name'},s.name),
@@ -507,10 +508,46 @@ function addEpisodes(show){
 
 /* iOS ignores the viewport setting for pinch, so stop its gesture events too */
 for(const type of ['gesturestart','gesturechange'])document.addEventListener(type,e=>e.preventDefault(),{passive:false});
+/* press and hold a podcast card, then drag it to a new place */
+let drag=null;
+function dragEnd(e){
+  if(!drag)return;
+  clearTimeout(drag.timer);
+  const d=drag;drag=null;
+  if(!d.on)return;
+  if(e&&e.cancelable)e.preventDefault(); /* letting go must not open the podcast */
+  d.card.classList.remove('dragging');d.card.style.transform='';
+  [...d.card.parentNode.children].forEach((c,i)=>{const show=shows.find(x=>x.id===c.dataset.id);if(show)show.order=i;});
+  persist();render();
+}
+$('app').addEventListener('touchstart',e=>{
+  dragEnd();
+  const card=e.target.closest('.card.show');
+  if(!card||e.touches.length!==1||e.target.closest('.more'))return;
+  const t=e.touches[0];
+  drag={card,x:t.clientX,y:t.clientY,grab:t.clientY-card.getBoundingClientRect().top,on:false};
+  drag.timer=setTimeout(()=>{drag.on=true;drag.card.classList.add('dragging');},400);
+},{passive:true});
+$('app').addEventListener('touchmove',e=>{
+  if(!drag)return;
+  const t=e.touches[0];
+  if(!drag.on){if(Math.hypot(t.clientX-drag.x,t.clientY-drag.y)>10){clearTimeout(drag.timer);drag=null;}return;} /* scrolling */
+  e.preventDefault();
+  const card=drag.card, mid=n=>{const r=n.getBoundingClientRect();return r.top+r.height/2;};
+  card.style.transform='';
+  const next=card.nextElementSibling, prev=card.previousElementSibling;
+  if(next&&t.clientY>mid(next))next.after(card);
+  else if(prev&&t.clientY<mid(prev))prev.before(card);
+  card.style.transform=`translateY(${t.clientY-drag.grab-card.getBoundingClientRect().top}px)`;
+},{passive:false});
+$('app').addEventListener('touchend',dragEnd,{passive:false});
+$('app').addEventListener('touchcancel',dragEnd);
+$('app').addEventListener('contextmenu',e=>{if(e.target.closest('.card.show'))e.preventDefault();});
 /* iOS can still zoom on a double tap, so take over a quick second tap: stop the zoom and click by hand */
 let lastTap=0, start=null;
 document.addEventListener('touchstart',e=>{const t=e.touches[0];start=e.touches.length===1?{x:t.clientX,y:t.clientY}:null;},{passive:true});
 document.addEventListener('touchend',e=>{
+  if(e.defaultPrevented)return; /* a finished drag */
   const t=e.changedTouches[0];
   if(!start||Math.hypot(t.clientX-start.x,t.clientY-start.y)>10){lastTap=0;return;} /* a scroll, not a tap */
   const quick=e.timeStamp-lastTap<400;
