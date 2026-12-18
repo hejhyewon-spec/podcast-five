@@ -83,7 +83,7 @@ button:disabled{opacity:.5}
 .name{font-weight:600;font-size:1rem;line-height:1.4;overflow-wrap:anywhere}
 .bar{display:flex;height:8px;border-radius:99px;overflow:hidden;background:var(--track)}
 .bar i{display:block;height:100%}
-.bar .d{background:var(--accent)} .bar .m{background:var(--accent-mid)}
+.bar i{background:var(--step)}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(5.5rem,1fr));gap:8px}
 .stat{background:var(--card);border-radius:16px;padding:16px;box-shadow:var(--shadow);font-size:0.7647rem;color:var(--sub);font-weight:600}
 .stat b{display:block;font-size:1.6471rem;line-height:1.2;color:var(--ink);font-variant-numeric:tabular-nums}
@@ -98,11 +98,16 @@ button:disabled{opacity:.5}
 .step{min-width:0;background:var(--fill);padding:8px 0;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:0.7647rem;font-weight:500;line-height:1.3;white-space:nowrap}
 .step b{font-size:1rem}
 .step[aria-pressed="true"]{color:var(--ink)}
-.step[data-s="1"][aria-pressed="true"],.tile[data-s="1"]{background:#dde2bd}
-.step[data-s="2"][aria-pressed="true"],.tile[data-s="2"]{background:#c3ca8e}
-.step[data-s="3"][aria-pressed="true"],.tile[data-s="3"]{background:#a5af62}
-.step[data-s="4"][aria-pressed="true"],.tile[data-s="4"]{background:#5f6c27;color:#fff}
-.step[data-s="5"][aria-pressed="true"],.tile[data-s="5"]{background:#363f12;color:#fff}
+.step[data-s="1"][aria-pressed="true"],.tile[data-s="1"]{background:var(--step)}
+[data-s="1"]{--step:#dde2bd}
+.step[data-s="2"][aria-pressed="true"],.tile[data-s="2"]{background:var(--step)}
+[data-s="2"]{--step:#c3ca8e}
+.step[data-s="3"][aria-pressed="true"],.tile[data-s="3"]{background:var(--step)}
+[data-s="3"]{--step:#a5af62}
+.step[data-s="4"][aria-pressed="true"],.tile[data-s="4"]{background:var(--step);color:#fff}
+[data-s="4"]{--step:#5f6c27}
+.step[data-s="5"][aria-pressed="true"],.tile[data-s="5"]{background:var(--step);color:#fff}
+[data-s="5"]{--step:#363f12}
 .step[aria-disabled="true"]{opacity:.4}
 .filters{display:flex;flex-wrap:wrap;gap:8px}
 .filters button{flex:none;font-size:0.8824rem;box-shadow:var(--shadow)}
@@ -181,9 +186,10 @@ const count=ep=>STEPS.filter(([k])=>ep.done&&ep.done[k]).length;
 const state=ep=>{const c=count(ep);return c===0?'new':c===STEPS.length?'done':'mid';};
 const epsOf=id=>eps.filter(e=>e.showId===id).sort((a,b)=>(a.n-b.n)||a.id.localeCompare(b.id));
 function tally(list){const t={new:0,mid:0,done:0};list.forEach(e=>t[state(e)]++);return t;}
-function bar(t,total){
+function bar(t,list){
+  const total=list.length, step=topStep(list);
   const pct=v=>total?(v/total*100)+'%':'0%';
-  return el('div',{class:'bar','aria-hidden':'true'},el('i',{class:'d',style:'width:'+pct(t.done)}),el('i',{class:'m',style:'width:'+pct(t.mid)}));
+  return el('div',{class:'bar','aria-hidden':'true',...(step?{'data-s':String(step)}:{})},el('i',{class:'d',style:'width:'+pct(t.done)}),el('i',{class:'m',style:'width:'+pct(t.mid)}));
 }
 const summary=(t,total)=>`전체 ${total} · 안 들음 ${t.new} · 하는 중 ${t.mid} · 완료 ${t.done}`;
 
@@ -196,12 +202,17 @@ function render(){
   app.replaceChildren(...(show?showView(show):homeView()).filter(Boolean));
   window.scrollTo(0,y);
 }
+/* the step most heard episodes are at (0 = nothing heard, a tie goes to the higher step); tile and bar share its color */
+function topStep(list){
+  const at=[0,0,0,0,0];
+  list.forEach(e=>{const c=count(e);if(c)at[c-1]++;});
+  const most=Math.max(...at);
+  return most?at.lastIndexOf(most)+1:0;
+}
 /* podcast tile: 안 들음 until something is heard, 완료 when every episode has all five; colored by the step most episodes are at */
 function tile(list,t){
   const done=list.length>0&&t.done===list.length, heard=t.mid+t.done;
-  const at=[0,0,0,0,0];
-  list.forEach(e=>{const c=count(e);if(c)at[c-1]++;});
-  const top=heard?at.lastIndexOf(Math.max(...at))+1:0; /* a tie goes to the higher step */
+  const top=topStep(list);
   return el('span',{class:'tile',...(top?{'data-s':String(top)}:{})},
     el('b',{},String(done||!heard?list.length:heard)),el('span',{},done?'완료':heard?'하는 중':'안 들음'));
 }
@@ -215,7 +226,7 @@ function homeView(){
         el('button',{class:'open',onclick:()=>open_(s.id)},
           tile(list,tt),
           el('span',{class:'info'},el('span',{class:'name'},s.name),
-            el('span',{class:'sub'},list.length?`전체 ${list.length} · 하는 중 ${tt.mid} · 완료 ${tt.done}`:'아직 에피소드가 없어요'),bar(tt,list.length))),
+            el('span',{class:'sub'},list.length?`전체 ${list.length} · 하는 중 ${tt.mid} · 완료 ${tt.done}`:'아직 에피소드가 없어요'),bar(tt,list))),
         el('button',{class:'more','aria-label':s.name+' 더 보기',onclick:e=>showMenu(s,e.currentTarget)},'⋯'));
     }):el('div',{class:'card empty'},'듣고 있는 팟캐스트의 유튜브 재생목록을 넣어 시작하세요.')),
     el('div',{class:'group'},
@@ -236,7 +247,7 @@ function showView(show){
       el('div',{class:'group head'},el('h1',{},show.name),el('p',{class:'sub'},`전체 ${list.length}개`))),
     el('div',{class:'group'},
       el('div',{class:'stats'},[['안 들음',t.new],['하는 중',t.mid],['완료',t.done]].map(([l,v])=>el('div',{class:'stat'},el('b',{},String(v)),l))),
-      bar(t,list.length)),
+      bar(t,list)),
     el('div',{class:'group'},
       playlistButton(show),
       el('button',{onclick:()=>addEpisodes(show)},'+ 에피소드 직접 추가')),
